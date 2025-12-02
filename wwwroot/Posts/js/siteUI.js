@@ -200,6 +200,19 @@ function showAbout() {
     // Pause timeout when viewing about page
     noTimeout();
 }
+function showUserManagement() {
+    hidePosts();
+    $('#commit').hide();
+    $('#abort').show();
+    $("#viewTitle").text("Gestion des usagers");
+    $('#content').append($(`
+        <div class="content">
+            <h1>Panneau de gestion des usagers</h1>
+        </div>
+    `));
+    // Pause timeout when viewing user management
+    noTimeout();
+}
 function showLoginForm(message = "", errorField = "") {
     showForm();
     $("#viewTitle").text("Connexion");
@@ -386,6 +399,17 @@ function updateDropDownMenu() {
             </div>
         `));
         DDMenu.append($(`<div class="dropdown-divider"></div>`));
+        
+        // User management for admins only
+        if (currentUser.Authorizations && currentUser.Authorizations.writeAccess === 3) {
+            DDMenu.append($(`
+                <div class="dropdown-item menuItemLayout" id="userManagementCmd">
+                    <i class="menuIcon fa fa-users-cog mx-2"></i> Gestion des usagers
+                </div>
+            `));
+            DDMenu.append($(`<div class="dropdown-divider"></div>`));
+        }
+        
         DDMenu.append($(`
             <div class="dropdown-item menuItemLayout" id="editProfileCmd">
                 <i class="menuIcon fa fa-user-edit mx-2"></i> Modifier le profil
@@ -429,6 +453,9 @@ function updateDropDownMenu() {
 
     $('#editProfileCmd').on("click", function () {
         showEditProfileForm();
+    });
+    $('#userManagementCmd').on("click", function () {
+        showUserManagement();
     });
     $('#loginMenuCmd').on("click", function () {
         showLoginForm();
