@@ -76,5 +76,18 @@
         },
         "VerifyCode": "verified",
         "Id": "f11ee960-aa82-11ef-b942-e7f097a2ee7a"
+    },
+    {
+        "Name": "Emerik",
+        "Email": "emerik294@outlook.com",
+        "Password": "password",
+        "Avatar": "0a2818c0-cf3d-11f0-93ba-1963384c9682.jpeg",
+        "Created": 1764652152,
+        "VerifyCode": "verified",
+        "Authorizations": {
+            "readAccess": 1,
+            "writeAccess": 1
+        },
+        "Id": "0a27f1b0-cf3d-11f0-93ba-1963384c9682"
     }
 ]

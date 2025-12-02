@@ -36,6 +36,7 @@ export default class PostsController extends Controller {
             if (post) {
                 const isOwner = post.OwnerId === userId;
                 if (isOwner) {
+                    data.OwnerId = userId;
                     data = this.repository.update(this.HttpContext.path.id, data);
                     if (this.repository.model.state.isValid) {
                         this.HttpContext.response.accepted(data);

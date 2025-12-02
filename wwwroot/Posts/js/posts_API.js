@@ -1,9 +1,17 @@
 class Posts_API {
     static serverHost() {
-        return "https://linuxapiserver.azurewebsites.net";
-        //return "http://localhost:5000";
+        // return "https://linuxapiserver.azurewebsites.net";
+        return "http://localhost:5000";
+    }
+    static checkConflictURL() {
+        return this.serverHost() + "/accounts/conflict";
     }
     static POSTS_API_URL() { return this.serverHost() + "/api/posts" };
+    
+    static getBearerToken() {
+        return sessionStorage.getItem('token');
+    }
+    
     static initHttpState() {
         this.currentHttpError = "";
         this.currentStatus = 0;
@@ -60,6 +68,7 @@ class Posts_API {
                 url: create ? this.POSTS_API_URL() : this.POSTS_API_URL() + "/" + data.Id,
                 type: create ? "POST" : "PUT",
                 contentType: 'application/json',
+                headers: { 'Authorization': 'Bearer ' + this.getBearerToken() },
                 data: JSON.stringify(data),
                 success: (data) => { resolve(data); },
                 error: (xhr) => { Posts_API.setHttpErrorState(xhr); resolve(null); }
@@ -72,6 +81,7 @@ class Posts_API {
             $.ajax({
                 url: this.POSTS_API_URL() + "/" + id,
                 type: "DELETE",
+                headers: { 'Authorization': 'Bearer ' + this.getBearerToken() },
                 success: () => {
                     resolve(true);
                 },

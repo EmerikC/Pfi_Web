@@ -35,8 +35,8 @@
 
 .postHeader {
     color: blue;
-    display: grid;
-    grid-template-columns: auto 26px 40px;
+    display: flex;
+    justify-content: space-between;
     align-items: center;
     height: 34px;
     text-transform: uppercase;

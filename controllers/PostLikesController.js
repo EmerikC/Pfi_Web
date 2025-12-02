@@ -22,14 +22,24 @@ export default class PostLikeController extends Controller {
             || this.HttpContext.authorizations?.writeAccess === AccessControl.user().writeAccess) {
             // The user associated with the like is the authenticated user
             data.UserId = this.HttpContext.user.Id;
-            data = this.repository.add(data);
-            if (this.repository.model.state.isValid) {
-                this.HttpContext.response.created(data);
+            
+            // Check if user already liked this post
+            const existingLike = this.repository.getAll().find(like => 
+                like.PostId === data.PostId && like.UserId === data.UserId
+            );
+            
+            if (!existingLike) {
+                data = this.repository.add(data);
+                if (this.repository.model.state.isValid) {
+                    this.HttpContext.response.created(data);
+                } else {
+                    if (this.repository.model.state.inConflict)
+                        this.HttpContext.response.conflict(this.repository.model.state.errors);
+                    else
+                        this.HttpContext.response.badRequest(this.repository.model.state.errors);
+                }
             } else {
-                if (this.repository.model.state.inConflict)
-                    this.HttpContext.response.conflict(this.repository.model.state.errors);
-                else
-                    this.HttpContext.response.badRequest(this.repository.model.state.errors);
+                this.HttpContext.response.conflict("You have already liked this post");
             }
         } else
             this.HttpContext.response.unAuthorized("Unauthorized access");

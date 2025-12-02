@@ -20,6 +20,11 @@ export default class AccountsController extends Controller {
             if (this.repository != null) {
                 let user = this.repository.findByField("Email", loginInfo.Email);
                 if (user != null) {
+                    // Check if user is blocked
+                    if (user.Authorizations.readAccess === -1) {
+                        this.HttpContext.response.unAuthorized("Account blocked by administrator.");
+                        return;
+                    }
                     if (user.Password == loginInfo.Password) {
                         user = this.repository.get(user.Id);
                         let newToken = TokenManager.create(user);
@@ -201,7 +206,7 @@ export default class AccountsController extends Controller {
 
     // GET:account/remove/id
     remove(id) {
-        if (AccessControl.writeGrantedAdminOrOwner(this.HttpContext.authorizations, this.requiredAuthorizations, id)) {
+        if (AccessControl.writeGrantedAdminOrOwner(this.HttpContext, this.requiredAuthorizations, id)) {
             const user = this.repository.get(id);
             if (user) {
                 const allPosts = this.postsRepository.getAll();

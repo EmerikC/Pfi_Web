@@ -16,10 +16,29 @@ let itemLayout;
 let waiting = null;
 let showKeywords = false;
 let keywordsOnchangeTimger = null;
+let currentUser = null;
 
 
 Init_UI();
 async function Init_UI() {
+    currentUser = JSON.parse(sessionStorage.getItem('user'));
+    updateUIForUser();
+    
+    // Initialize session timeout (5 minutes = 300 seconds)
+    initTimeout(300, handleSessionTimeout);
+    
+    // Start timeout if user is logged in
+    if (currentUser) {
+        timeout();
+    }
+    
+    // Reset timeout on user activity (only when not on forms)
+    $(document).on('mousemove keypress click scroll', function() {
+        if (currentUser && !periodic_Refresh_paused) {
+            timeout();
+        }
+    });
+
     postsPanel = new PageManager('postsScrollPanel', 'postsPanel', 'postSample', renderPosts);
     $('#createPost').on("click", async function () {
         showCreatePostForm();
@@ -34,6 +53,7 @@ async function Init_UI() {
         toggleShowKeywords();
         showPosts();
     });
+
 
     installKeywordsOnkeyupEvent();
     await showPosts();
@@ -100,8 +120,23 @@ function toggleShowKeywords() {
 
 /////////////////////////// Views management ////////////////////////////////////////////////////////////
 
+function updateUIForUser() {
+    // Only show createPost button for superUsers (writeAccess === 2)
+    if (currentUser && currentUser.Authorizations.writeAccess === 2) {
+        $('#createPost').show();
+    } else {
+        $('#createPost').hide();
+    }
+    updateDropDownMenu();
+}
+
 function intialView() {
-    $("#createPost").show();
+    // Show createPost based on user authorization (superUser only)
+    if (currentUser && currentUser.Authorizations.writeAccess === 2) {
+        $("#createPost").show();
+    } else {
+        $("#createPost").hide();
+    }
     $('#menu').show();
     $('#commit').hide();
     $('#abort').hide();
@@ -109,7 +144,6 @@ function intialView() {
     $('#form').empty();
     $('#aboutContainer').hide();
     $('#errorContainer').hide();
-    $("#createPost").show();
 
     showSearchIcon();
 }
@@ -117,6 +151,10 @@ async function showPosts(reset = false) {
     intialView();
     $("#viewTitle").text("Fil de nouvelles");
     periodic_Refresh_paused = false;
+    // Resume timeout when returning to posts view
+    if (currentUser) {
+        timeout();
+    }
     await postsPanel.show(reset);
 }
 function hidePosts() {
@@ -129,6 +167,8 @@ function hidePosts() {
 function showForm() {
     hidePosts();
     $('#form').show();
+    // Pause timeout when showing forms
+    noTimeout();
     $('#commit').show();
     $('#abort').show();
 }
@@ -157,6 +197,28 @@ function showAbout() {
     $('#abort').show();
     $("#viewTitle").text("À propos...");
     $("#aboutContainer").show();
+    // Pause timeout when viewing about page
+    noTimeout();
+}
+function showLoginForm(message = "", errorField = "") {
+    showForm();
+    $("#viewTitle").text("Connexion");
+    renderLoginForm(message, errorField);
+}
+function showRegisterForm() {
+    showForm();
+    $("#viewTitle").text("Inscription");
+    renderRegisterForm();
+}
+function showVerificationForm(user) {
+    showForm();
+    $("#viewTitle").text("Vérification");
+    renderVerificationForm(user);
+}
+function showEditProfileForm() {
+    showForm();
+    $("#viewTitle").text("Modifier le profil");
+    renderEditProfileForm();
 }
 
 //////////////////////////// Posts rendering /////////////////////////////////////////////////////////////
@@ -234,12 +296,51 @@ async function renderPosts(container, queryString) {
 }
 function renderPost(post) {
     let date = convertToFrenchDate(UTC_To_Local(post.Date));
+    
+    // Check if current user can edit (superUser and owner)
+    const isSuperUser = currentUser && currentUser.Authorizations.writeAccess === 2;
+    const isAdmin = currentUser && currentUser.Authorizations.writeAccess >= 3;
+    const isUser = currentUser && currentUser.Authorizations.writeAccess === 1;
+    const isOwner = currentUser && post.OwnerId === currentUser.Id;
+    
+    const canEdit = isSuperUser && isOwner;
+    const canDelete = isAdmin || (isSuperUser && isOwner);
+    
+    // Likes functionality (users and superUsers can interact, admin can only view)
+    const canInteractWithLike = (isUser || isSuperUser) && currentUser;
+    const showLikes = currentUser; // Show to all logged-in users including admin
+    let userLike = null;
+    let isLiked = false;
+    
+    if (currentUser && post.Likes) {
+        userLike = post.Likes.find(like => like.UserId === currentUser.Id);
+        isLiked = !!userLike;
+    }
+    
+    const likeCount = post.Likes ? post.Likes.length : 0;
+    const likeNames = post.Likes ? post.Likes.map(like => like.UserName).join("\n") : '';
+
+    console.log(post);
+    
     return $(`
         <div class="post" id="${post.Id}" etag="${currentETag}">
             <div class="postHeader">
                 ${post.Category}
-                <span class="editCmd cmdIconSmall fa fa-pencil" postId="${post.Id}" title="Modifier nouvelle"></span>
-                <span class="deleteCmd cmdIconSmall fa fa-trash" postId="${post.Id}" title="Effacer nouvelle"></span>
+                <div style="margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
+                    ${canEdit ? `<span class="editCmd cmdIconSmall fa fa-pencil" postId="${post.Id}" title="Modifier nouvelle"></span>` : ''}
+                    ${canDelete ? `<span class="deleteCmd cmdIconSmall fa fa-trash" postId="${post.Id}" title="Effacer nouvelle"></span>` : ''}
+                    ${showLikes ? `
+                        <span class="${canInteractWithLike ? 'likeCmd' : ''} cmdIconSmall fa${isLiked ? ' fa-thumbs-up' : 'r fa-thumbs-up'}" 
+                              postId="${post.Id}" 
+                              likeId="${userLike ? userLike.Id : ''}"
+                              title="${likeNames || 'Aucun like'}"
+                              style="cursor: ${canInteractWithLike ? 'pointer' : 'default'};"></span>
+                        <span class="likeCount" 
+                              postId="${post.Id}"
+                              title="${likeNames || 'Aucun like'}"
+                              style="cursor: default; user-select: none; min-width: 20px; text-align: center;">${likeCount}</span>
+                    ` : ''}
+                </div>
             </div>
             <div class="postTitle"> ${post.Title} </div>
             <img class="postImage" src='${post.Image}'/>
@@ -276,6 +377,35 @@ function updateDropDownMenu() {
     let selectClass = selectedCategory === "" ? "fa-check" : "fa-fw";
     DDMenu.empty();
 
+    // User info and logout if logged in, otherwise login/register
+    if (currentUser) {
+        DDMenu.append($(`
+            <div class="dropdown-item menuItemLayout" style="display: flex; align-items: center; padding: 10px;">
+                <div style="width: 50px; height: 50px; border-radius: 50%; background-image: url('${currentUser.Avatar}'); background-size: cover; background-position: center; margin-right: 10px;"></div>
+                <strong>${currentUser.Name}</strong>
+            </div>
+        `));
+        DDMenu.append($(`<div class="dropdown-divider"></div>`));
+        DDMenu.append($(`
+            <div class="dropdown-item menuItemLayout" id="editProfileCmd">
+                <i class="menuIcon fa fa-user-edit mx-2"></i> Modifier le profil
+            </div>
+        `));
+        DDMenu.append($(`
+            <div class="dropdown-item menuItemLayout" id="logoutCmd">
+                <i class="menuIcon fa fa-sign-out mx-2"></i> Déconnexion
+            </div>
+        `));
+        DDMenu.append($(`<div class="dropdown-divider"></div>`));
+    } else {
+        DDMenu.append($(`
+            <div class="dropdown-item menuItemLayout" id="loginMenuCmd">
+                <i class="menuIcon fa fa-sign-in mx-2"></i> Connexion
+            </div>
+        `));
+        DDMenu.append($(`<div class="dropdown-divider"></div>`));
+    }
+
     DDMenu.append($(`
         <div class="dropdown-item menuItemLayout" id="allCatCmd">
             <i class="menuIcon fa ${selectClass} mx-2"></i> Toutes les catégories
@@ -293,13 +423,19 @@ function updateDropDownMenu() {
     DDMenu.append($(`<div class="dropdown-divider"></div> `));
     DDMenu.append($(`
         <div class="dropdown-item menuItemLayout" id="aboutCmd">
-            <!--<div style="display:grid; grid-template-columns:70px auto;  align-items: center;">
-                <img src="news-logo-upload.png" class="appLogo" alt="" title="Fil de nouvelles">
-                <span>À propos...</span>
-            </div>-->
             <i class="menuIcon fa fa-info-circle mx-2"></i> À propos...
         </div>
         `));
+
+    $('#editProfileCmd').on("click", function () {
+        showEditProfileForm();
+    });
+    $('#loginMenuCmd').on("click", function () {
+        showLoginForm();
+    });
+    $('#logoutCmd').on("click", async function () {
+        await logout();
+    });
     $('#aboutCmd').on("click", function () {
         showAbout();
     });
@@ -327,6 +463,34 @@ function attach_Posts_UI_Events_Callback() {
     $(".deleteCmd").on("click", function () {
         showDeletePostForm($(this).attr("postId"));
     });
+    
+    // Like/Unlike toggle
+    $(".likeCmd").off();
+    $(".likeCmd").on("click", async function () {
+        const postId = $(this).attr("postId");
+        const likeId = $(this).attr("likeId");
+        
+        if (likeId) {
+            // Unlike - delete existing like
+            let success = await PostLikes_API.Delete(likeId);
+            if (success) {
+                // Refresh posts to update UI
+                await showPosts();
+            } else {
+                showError(PostLikes_API.currentHttpError || "Erreur lors du retrait du like");
+            }
+        } else {
+            // Like - create new like
+            let like = await PostLikes_API.Create(postId);
+            if (like) {
+                // Refresh posts to update UI
+                await showPosts();
+            } else {
+                showError(PostLikes_API.currentHttpError || "Erreur lors de l'ajout du like");
+            }
+        }
+    });
+    
     $(".moreText").off();
     $(".moreText").click(function () {
         //$(`.commentsPanel[postId=${$(this).attr("postId")}]`).show();
@@ -342,7 +506,7 @@ function attach_Posts_UI_Events_Callback() {
         $(this).hide();
         postsPanel.scrollToElem($(this).attr("postId"));
         $(`.postTextContainer[postId=${$(this).attr("postId")}]`).addClass('hideExtra');
-        $(`.postTextContainer[postId=${$(this).attr("postId")}]`).removeClass('showExtra');
+        $(`.postTextContainer[postId=${$(this).attr("postId")}]`).removeClass('hideExtra');
     })
 }
 function addWaitingGif() {
@@ -439,6 +603,7 @@ async function renderDeletePostForm(id) {
             `);
             linefeeds_to_Html_br(".postText");
             // attach form buttons click event callback
+            $('#commit').off();
             $('#commit').on("click", async function () {
                 await Posts_API.Delete(post.Id);
                 if (!Posts_API.error) {
@@ -449,6 +614,7 @@ async function renderDeletePostForm(id) {
                     showError(Posts_API.currentHttpError);
                 }
             });
+            $('#cancel').off();
             $('#cancel').on("click", async function () {
                 await showPosts();
             });
@@ -469,7 +635,6 @@ function newPost() {
     return Post;
 }
 function renderPostForm(post = null) {
-    timeout();
     let create = post == null;
     if (create) post = newPost();
     $("#form").show();
@@ -528,10 +693,11 @@ function renderPostForm(post = null) {
     initImageUploaders();
     initFormValidation(); // important do to after all html injection!
 
+    $("#commit").off();
     $("#commit").click(function () {
-        $("#commit").off();
         return $('#savePost').trigger("click");
     });
+    $('#postForm').off();
     $('#postForm').on("submit", async function (event) {
         event.preventDefault();
         let post = getFormData($("#postForm"));
@@ -548,6 +714,7 @@ function renderPostForm(post = null) {
         else
             showError(Posts_API.currentHttpError);
     });
+    $('#cancel').off();
     $('#cancel').on("click", async function () {
         await showPosts();
     });
@@ -595,4 +762,448 @@ async function renderError(message) {
             </fieldset>
         `)
     );
+}
+
+/////////////////////////// Login & Register Forms ////////////////////////////////////////////////////////////
+
+function renderLoginForm(message = "", errorField = "", emailValue = "") {
+    $("#form").show();
+    $("#form").empty();
+    $("#form").append(`
+        <form class="form" id="loginForm">
+            <fieldset>
+                <legend>Connexion</legend>
+                ${message ? `<div class="alert alert-info" role="alert">${message}</div>` : ''}
+                <div class="form-group">
+                    <label for="Email">Courriel</label>
+                    <input type="email" class="form-control ${errorField === 'email' ? 'is-invalid' : ''}" id="Email" name="Email" value="${emailValue}" required>
+                    ${errorField === 'email' ? '<div class="invalid-feedback" style="display: block;">Courriel introuvable</div>' : ''}
+                </div>
+                <div class="form-group">
+                    <label for="Password">Mot de passe</label>
+                    <input type="password" class="form-control ${errorField === 'password' ? 'is-invalid' : ''}" id="Password" name="Password" required>
+                    ${errorField === 'password' ? '<div class="invalid-feedback" style="display: block;">Mot de passe incorrect</div>' : ''}
+                </div>
+                <hr>
+                <input type="submit" value="Connexion" class="btn btn-primary form-control" style="margin-bottom: 10px;">
+                <button type="button" id="showRegisterFromLogin" class="btn btn-secondary form-control">Créer un compte</button>
+            </fieldset>
+        </form>
+    `);
+
+    $('#loginForm').off();
+    $('#loginForm').on("submit", async function (event) {
+        event.preventDefault();
+        let email = $('#Email').val();
+        let password = $('#Password').val();
+
+        let token = await Accounts_API.Login(email, password);
+        if (!Accounts_API.error && token) {
+            console.log(token);
+            // Check if user needs verification
+            if (token.User.VerifyCode !== "verified") {
+                showVerificationForm(token.User);
+            } else {
+                if (token.User.VerifyCode === "verified") {
+                    currentUser = token.User;
+                    sessionStorage.setItem('user', JSON.stringify(currentUser));
+                    sessionStorage.setItem('token', token.Access_token);
+                    updateUIForUser();
+                    timeout(); // Start session timeout
+                    showPosts();
+                } else {
+                    showError("Échec de la connexion");
+                }
+            }
+        } else {
+            // Show specific error messages based on status code
+            if (Accounts_API.currentStatus === 481) {
+                // Email not found - show error in form
+                renderLoginForm("", "email", email);
+            } else if (Accounts_API.currentStatus === 482) {
+                // Wrong password - show error in form
+                renderLoginForm("", "password", email);
+            } else if (Accounts_API.currentStatus === 401) {
+                showError("Compte bloqué par un administrateur");
+            } else if (Accounts_API.currentStatus === 0 || Accounts_API.currentStatus === 503) {
+                showError("Le serveur ne répond pas");
+            } else {
+                showError("Échec de la connexion");
+            }
+        }
+    });
+
+    $('#showRegisterFromLogin').off();
+    $('#showRegisterFromLogin').on("click", function () {
+        showRegisterForm();
+    });
+}
+
+function renderRegisterForm() {
+    $("#form").show();
+    $("#form").empty();
+    $("#form").append(`
+        <form class="form" id="registerForm">
+            <fieldset>
+                <legend>Inscription</legend>
+                
+                <fieldset class="border p-3 mb-3">
+                    <legend class="w-auto px-2">Nom</legend>
+                    <input 
+                        type="text" 
+                        class="form-control Alpha" 
+                        id="Name" 
+                        name="Name" 
+                        placeholder="Nom"
+                        required
+                        RequireMessage="Veuillez entrer votre nom"
+                        InvalidMessage="Le nom comporte un caractère illégal"
+                    />
+                </fieldset>
+                
+                <fieldset class="border p-3 mb-3">
+                    <legend class="w-auto px-2">Courriel</legend>
+                    <input 
+                        type="email" 
+                        class="form-control Email mb-2" 
+                        id="Email" 
+                        name="Email" 
+                        placeholder="Courriel"
+                        required
+                        RequireMessage="Veuillez entrer votre courriel"
+                        InvalidMessage="Veuillez entrer un courriel valide"
+                        CustomErrorMessage="Ce courriel est déjà utilisé"
+                    />
+                    <input 
+                        type="email" 
+                        class="form-control Email MatchedInput" 
+                        id="EmailConfirm" 
+                        matchedInputId="Email"
+                        placeholder="Confirmation du courriel"
+                        required
+                        RequireMessage="Veuillez confirmer votre courriel"
+                        InvalidMessage="Les courriels ne correspondent pas"
+                    />
+                </fieldset>
+                
+                <fieldset class="border p-3 mb-3">
+                    <legend class="w-auto px-2">Mot de passe</legend>
+                    <input 
+                        type="password" 
+                        class="form-control mb-2" 
+                        id="Password" 
+                        name="Password" 
+                        placeholder="Mot de passe"
+                        required
+                        RequireMessage="Veuillez entrer un mot de passe"
+                        InvalidMessage="Le mot de passe doit contenir au moins 6 caractères"
+                    />
+                    <input 
+                        type="password" 
+                        class="form-control MatchedInput" 
+                        id="PasswordConfirm" 
+                        matchedInputId="Password"
+                        placeholder="Confirmation du mot de passe"
+                        required
+                        RequireMessage="Veuillez confirmer votre mot de passe"
+                        InvalidMessage="Les mots de passe ne correspondent pas"
+                    />
+                </fieldset>
+                
+                <fieldset class="border p-3 mb-3">
+                    <legend class="w-auto px-2">Avatar</legend>
+                    <div class='imageUploader' 
+                         newImage='true' 
+                         controlId='Avatar' 
+                         imageSrc='https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&s=200' 
+                         waitingImage="Loading_icon.gif">
+                    </div>
+                </fieldset>
+                
+                <hr>
+                <input type="submit" value="S'inscrire" id="registerSubmit" class="btn btn-primary">
+                <input type="button" value="Annuler" id="cancelRegister" class="btn btn-secondary">
+            </fieldset>
+        </form>
+    `);
+
+    initImageUploaders();
+    initFormValidation();
+
+    // Add hidden Id field for conflict validation (0 for new user)
+    $('#registerForm').append('<input type="hidden" id="Id" name="Id" value="0">');
+
+    // Add email conflict validation
+    addConflictValidation(Posts_API.checkConflictURL(), 'Email', 'registerSubmit');
+
+    $('#cancelRegister').off();
+    $('#cancelRegister').on("click", function () {
+        showLoginForm();
+    });
+
+    $('#registerForm').off();
+    $('#registerForm').on("submit", async function (event) {
+        event.preventDefault();
+        let data = getFormData($(this));
+
+        let user = await Accounts_API.Register(data);
+        if (!Accounts_API.error && user) {
+            showLoginForm("Votre compte a été créé. Veuillez prendre vos courriels pour récupérer le code de vérification qui vous sera demandé lors de votre prochaine connexion.");
+        } else {
+            showError(Accounts_API.currentHttpError || "Échec de l'inscription");
+        }
+    });
+}
+
+function renderVerificationForm(user) {
+    $("#form").show();
+    $("#form").empty();
+    $("#form").append(`
+        <form class="form" id="verificationForm">
+            <fieldset>
+                <legend>Vérification du compte</legend>
+                <p class="alert alert-info">
+                    Veuillez entrer le code de vérification que vous avez reçu par courriel.
+                </p>
+                <div class="form-group">
+                    <label for="VerificationCode">Code de vérification</label>
+                    <input 
+                        type="text" 
+                        class="form-control" 
+                        id="VerificationCode" 
+                        name="VerificationCode" 
+                        placeholder="Code à 6 chiffres"
+                        pattern="[0-9]{6}"
+                        required
+                        RequireMessage="Veuillez entrer le code de vérification"
+                        InvalidMessage="Le code doit contenir 6 chiffres"
+                    />
+                </div>
+                <hr>
+                <input type="submit" value="Vérifier" class="btn btn-primary form-control" style="margin-bottom: 10px;">
+                <button type="button" id="cancelVerification" class="btn btn-secondary form-control">Annuler</button>
+            </fieldset>
+        </form>
+    `);
+
+    initFormValidation();
+
+    $('#cancelVerification').off();
+    $('#cancelVerification').on("click", function () {
+        showLoginForm();
+    });
+
+    $('#verificationForm').off();
+    $('#verificationForm').on("submit", async function (event) {
+        event.preventDefault();
+        let code = $('#VerificationCode').val();
+
+        let verifiedUser = await Accounts_API.Verify(user.Id, code);
+        if (!Accounts_API.error && verifiedUser) {
+            // Verification successful, need to login again to get new token
+            noTimeout(); // Stop timeout until next login
+            popupMessage("Votre compte a été vérifié avec succès! Veuillez vous reconnecter.");
+            showLoginForm();
+        } else {
+            showError(Accounts_API.currentHttpError || "Code de vérification invalide");
+        }
+    });
+}
+
+function renderEditProfileForm() {
+    $("#form").show();
+    $("#form").empty();
+    $("#form").append(`
+        <form class="form" id="editProfileForm">
+            <fieldset>
+                <legend>Modifier le profil</legend>
+                
+                <fieldset class="border p-3 mb-3">
+                    <legend class="w-auto px-2">Nom</legend>
+                    <input 
+                        type="text" 
+                        class="form-control Alpha" 
+                        id="Name" 
+                        name="Name" 
+                        placeholder="Nom"
+                        value="${currentUser.Name}"
+                        required
+                        RequireMessage="Veuillez entrer votre nom"
+                        InvalidMessage="Le nom comporte un caractère illégal"
+                    />
+                </fieldset>
+                
+                <fieldset class="border p-3 mb-3">
+                    <legend class="w-auto px-2">Courriel</legend>
+                    <input 
+                        type="email" 
+                        class="form-control Email mb-2" 
+                        id="Email" 
+                        name="Email" 
+                        placeholder="Courriel"
+                        value="${currentUser.Email}"
+                        required
+                        RequireMessage="Veuillez entrer votre courriel"
+                        InvalidMessage="Veuillez entrer un courriel valide"
+                        CustomErrorMessage="Ce courriel est déjà utilisé"
+                    />
+                    <input 
+                        type="email" 
+                        class="form-control Email MatchedInput" 
+                        id="EmailConfirm" 
+                        matchedInputId="Email"
+                        placeholder="Confirmation du courriel"
+                        value="${currentUser.Email}"
+                        required
+                        RequireMessage="Veuillez confirmer votre courriel"
+                        InvalidMessage="Les courriels ne correspondent pas"
+                    />
+                </fieldset>
+                
+                <fieldset class="border p-3 mb-3">
+                    <legend class="w-auto px-2">Mot de passe (laisser vide pour ne pas changer)</legend>
+                    <input 
+                        type="password" 
+                        class="form-control mb-2" 
+                        id="Password" 
+                        name="Password" 
+                        placeholder="Nouveau mot de passe (optionnel)"
+                    />
+                    <input 
+                        type="password" 
+                        class="form-control MatchedInput" 
+                        id="PasswordConfirm" 
+                        matchedInputId="Password"
+                        placeholder="Confirmation du mot de passe"
+                    />
+                </fieldset>
+                
+                <fieldset class="border p-3 mb-3">
+                    <legend class="w-auto px-2">Avatar</legend>
+                    <div class='imageUploader' 
+                         newImage='false' 
+                         controlId='Avatar' 
+                         imageSrc='${currentUser.Avatar}' 
+                         waitingImage="Loading_icon.gif">
+                    </div>
+                </fieldset>
+                
+                <hr>
+                <input type="submit" value="Enregistrer" id="editProfileSubmit" class="btn btn-primary form-control" style="margin-bottom: 10px;">
+                <button type="button" id="cancelEditProfile" class="btn btn-secondary form-control" style="margin-bottom: 10px;">Annuler</button>
+                <button type="button" id="deleteAccountBtn" class="btn btn-danger form-control">Effacer le compte</button>
+            </fieldset>
+        </form>
+    `);
+
+    initImageUploaders();
+    initFormValidation();
+    
+    // Add hidden Id field for conflict validation
+    $('#editProfileForm').append(`<input type="hidden" id="Id" name="Id" value="${currentUser.Id}">`);
+    
+    // Add email conflict validation
+    addConflictValidation(Accounts_API.ACCOUNTS_API_URL() + '/conflict', 'Email', 'editProfileSubmit');
+
+    $('#deleteAccountBtn').off();
+    $('#deleteAccountBtn').on("click", function () {
+        renderDeleteAccountConfirmation();
+    });
+
+    $('#cancelEditProfile').off();
+    $('#cancelEditProfile').on("click", function () {
+        showPosts();
+    });
+
+    $('#editProfileForm').off();
+    $('#editProfileForm').on("submit", async function (event) {
+        event.preventDefault();
+        let data = getFormData($(this));
+        let originalEmail = currentUser.Email;
+        
+        let updatedUser = await Accounts_API.Modify(data);
+        if (!Accounts_API.error && updatedUser) {
+            // If email changed, user needs to verify and login again
+            if (data.Email !== originalEmail) {
+                await logout();
+                showLoginForm("Votre courriel a été modifié. Un code de vérification a été envoyé à votre nouvelle adresse. Veuillez vous reconnecter.");
+            } else {
+                // Update current user with new data
+                currentUser = updatedUser;
+                sessionStorage.setItem('user', JSON.stringify(currentUser));
+                updateUIForUser();
+                popupMessage("Édition du profil réussie!");
+                showPosts();
+            }
+        } else {
+            showError(Accounts_API.currentHttpError || "Échec de l'édition du profil");
+        }
+    });
+}
+
+function renderDeleteAccountConfirmation() {
+    $("#form").empty();
+    $("#form").append(`
+        <div class="form">
+            <fieldset>
+                <legend>Confirmation</legend>
+                <p class="alert alert-warning">
+                    <i class="fa fa-exclamation-triangle"></i>
+                    Voulez-vous vraiment effacer votre compte?
+                </p>
+                <p class="text-muted">
+                    Cette action est irréversible. Tous vos posts et likes seront également supprimés.
+                </p>
+                <hr>
+                <button type="button" id="confirmDeleteAccount" class="btn btn-danger form-control" style="margin-bottom: 10px;">Effacer mon compte</button>
+                <button type="button" id="cancelDeleteAccount" class="btn btn-secondary form-control">Annuler</button>
+            </fieldset>
+        </div>
+    `);
+
+    $('#confirmDeleteAccount').off();
+    $('#confirmDeleteAccount').on("click", async function () {
+        let success = await Accounts_API.Delete(currentUser.Id);
+        if (!Accounts_API.error && success) {
+            currentUser = null;
+            sessionStorage.removeItem('user');
+            sessionStorage.removeItem('token');
+            updateUIForUser();
+            popupMessage("Votre compte a été supprimé.");
+            showPosts();
+        } else {
+            showError(Accounts_API.currentHttpError || "Échec de la suppression du compte");
+        }
+    });
+
+    $('#cancelDeleteAccount').off();
+    $('#cancelDeleteAccount').on("click", function () {
+        renderEditProfileForm();
+    });
+}
+
+async function handleSessionTimeout() {
+    // Called when session expires
+    if (currentUser) {
+        await Accounts_API.Logout(currentUser.Id);
+        currentUser = null;
+        sessionStorage.removeItem('user');
+        sessionStorage.removeItem('token');
+        updateUIForUser();
+        noTimeout(); // Stop the timeout
+        showLoginForm("Votre session est expirée, veuillez vous reconnecter");
+    }
+}
+
+async function logout() {
+    if (currentUser) {
+        await Accounts_API.Logout(currentUser.Id);
+        currentUser = null;
+        sessionStorage.removeItem('user');
+        sessionStorage.removeItem('token');
+        updateUIForUser();
+        noTimeout(); // Stop the timeout
+        popupMessage("Vous avez été déconnecté");
+        showPosts();
+    }
 }

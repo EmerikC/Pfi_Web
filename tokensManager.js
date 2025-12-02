@@ -19,8 +19,11 @@ export default class TokensManager {
             token.Expire_Time = utilities.nowInSeconds() + tokenLifeDuration;
             cachedTokens.push(token);
             console.log(BgGreen + FgWhite, "User " + token.User.Name + " logged in");
-        } else
-            console.log(BgGreen + FgWhite, "User " + token.User.Name + " already logged in");
+        } else {
+            // Update the user data in the existing token to reflect any changes (verification status)
+            token.User = user;
+            console.log(BgGreen + FgWhite, "User " + token.User.Name + " already logged in (token updated)");
+        }
         return token;
     }
     static findUserToken(userId) {
