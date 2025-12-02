@@ -105,7 +105,7 @@ export default class Model {
         instance[jointName] = jointRecords;
     }
 
-    async bind(instance, foreignKeyName, sourceModel, selectedMembers = "") {
+    bind(instance, foreignKeyName, sourceModel, selectedMembers = "") {
         let sourceModelRepository = new Repository(new sourceModel());
         let sourceModelRecord = sourceModelRepository.get(instance[foreignKeyName]);
         foreignKeyName = foreignKeyName.slice(0, -2); // remove Id caracters

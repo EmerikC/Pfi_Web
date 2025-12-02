@@ -5,10 +5,14 @@ import * as utilities from "../utilities.js";
 import Gmail from "../gmail.js";
 import Controller from './Controller.js';
 import AccessControl from '../accessControl.js';
+import PostModel from '../models/post.js';
+import PostLikeModel from '../models/postLike.js';
 
 export default class AccountsController extends Controller {
     constructor(HttpContext) {
         super(HttpContext, new Repository(new UserModel()), AccessControl.admin());
+        this.postsRepository = new Repository(new PostModel());
+        this.postLikesRepository = new Repository(new PostLikeModel());
     }
     // POST: /token body payload[{"Email": "...", "Password": "..."}]
     login(loginInfo) {
@@ -196,10 +200,39 @@ export default class AccountsController extends Controller {
     }
 
     // GET:account/remove/id
-    remove(id) { // warning! this is not an API endpoint 
-        // todo make sure that the requester has legitimity to delete ethier itself or its an admin
+    remove(id) {
         if (AccessControl.writeGrantedAdminOrOwner(this.HttpContext.authorizations, this.requiredAuthorizations, id)) {
-            // todo
-        }
+            const user = this.repository.get(id);
+            if (user) {
+                const allPosts = this.postsRepository.getAll();
+                const allPostLikes = this.postLikesRepository.getAll();
+    
+                // Find all posts owned by the user
+                const userPosts = allPosts.filter(p => p.OwnerId == id);
+                const userPostIds = userPosts.map(p => p.Id);
+    
+                // Find all likes to delete: EITHER on a user's post OR made by the user
+                const likesToDelete = allPostLikes.filter(like => userPostIds.includes(like.PostId) || like.UserId == id);
+            
+                // Use a Set to avoid trying to delete the same like twice (if user liked their own post)
+                const uniqueLikeIdsToDelete = [...new Set(likesToDelete.map(l => l.Id))];
+    
+                for (const likeId of uniqueLikeIdsToDelete)
+                    this.postLikesRepository.remove(likeId);
+    
+                // Delete all of the user's posts
+                for (const postId of userPostIds)
+                    this.postsRepository.remove(postId);
+    
+                // Delete the user
+                if (this.repository.remove(id)) {
+                    TokenManager.logout(id); // Also log the user out
+                    this.HttpContext.response.deleted();
+                } else
+                    this.HttpContext.response.notFound("User could not be deleted.");
+            } else
+                this.HttpContext.response.notFound("User not found.");
+        } else
+            this.HttpContext.response.unAuthorized("Unauthorized access");
     }
 }
