@@ -11,7 +11,7 @@ export default class AccountsController extends Controller {
         super(HttpContext, new Repository(new UserModel()), AccessControl.admin());
     }
     // POST: /token body payload[{"Email": "...", "Password": "..."}]
-    login(loginInfo) { // todo check if user is blocked
+    login(loginInfo) { 
         if (loginInfo) {
             if (this.repository != null) {
                 let user = this.repository.findByField("Email", loginInfo.Email);
