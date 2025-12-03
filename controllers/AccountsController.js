@@ -11,23 +11,27 @@ export default class AccountsController extends Controller {
         super(HttpContext, new Repository(new UserModel()), AccessControl.admin());
     }
     // POST: /token body payload[{"Email": "...", "Password": "..."}]
-    login(loginInfo) {
+    login(loginInfo) { // todo check if user is blocked
         if (loginInfo) {
             if (this.repository != null) {
                 let user = this.repository.findByField("Email", loginInfo.Email);
                 if (user != null) {
-                    if (user.Password == loginInfo.Password) {
-                        user = this.repository.get(user.Id);
-                        let newToken = TokenManager.create(user);
-                        this.HttpContext.response.created(newToken);
-                    } else 
-                        this.HttpContext.response.wrongPassword("Wrong password.");
+                    if (user.Authorizations.readAccess > 0) {
+                        if (user.Password == loginInfo.Password) {
+                            user = this.repository.get(user.Id);
+                            let newToken = TokenManager.create(user);
+                            this.HttpContext.response.created(newToken);
+                        } else
+                            this.HttpContext.response.wrongPassword("Wrong password.");
+                    } else
+                        this.HttpContext.response.notAloud("This user is blocked.");
                 } else
                     this.HttpContext.response.userNotFound("This user email is not found.");
             } else
                 this.HttpContext.response.notImplemented();
         } else
             this.HttpContext.response.badRequest("Credential Email and password are missing.");
+    }
     }
     logout() {
         let userId = this.HttpContext.path.params.userId;
