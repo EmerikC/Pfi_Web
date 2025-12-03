@@ -140,7 +140,7 @@ export default class AccountsController extends Controller {
             this.HttpContext.response.unAuthorized("Unauthorized access");
 
     }
-    block(user) {
+    toggleblock(user) {
         if (AccessControl.writeGranted(this.HttpContext.authorizations, AccessControl.admin())) {
             if (this.repository != null) {
                 let foundUser = this.repository.findByField("Id", user.Id);
