@@ -99,6 +99,7 @@
 
 .postTextContainer {
     height: 66px;
+    transition: height 0.5s ease-out;
 }
 
 .postfooter {

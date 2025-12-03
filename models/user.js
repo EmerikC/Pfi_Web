@@ -18,7 +18,7 @@ export default class User extends Model {
     bindExtraData(user) {
         user.Password = "************";
         if (user.VerifyCode !== "verified") user.VerifyCode = "unverified";
-        user.isBlocked = user.Authorizations.readAccess == -1;
+        user.isBlocked = user.Authorizations.readAccess < 0;
         user.isSuper = user.Authorizations.readAccess == 2 && user.Authorizations.writeAccess == 2;
         user.isAdmin = user.Authorizations.readAccess == 3 && user.Authorizations.writeAccess == 3;
         return user;

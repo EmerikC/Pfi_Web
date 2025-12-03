@@ -144,8 +144,8 @@ export default class AccountsController extends Controller {
         if (AccessControl.writeGranted(this.HttpContext.authorizations, AccessControl.admin())) {
             if (this.repository != null) {
                 let foundUser = this.repository.findByField("Id", user.Id);
-                foundUser.Authorizations.readAccess = foundUser.Authorizations.readAccess == 1 ? -1 : 1;
-                foundUser.Authorizations.writeAccess = foundUser.Authorizations.writeAccess == 1 ? -1 : 1;
+                foundUser.Authorizations.readAccess = -foundUser.Authorizations.readAccess;
+                foundUser.Authorizations.writeAccess = -foundUser.Authorizations.writeAccess;
                 this.repository.update(user.Id, foundUser, false);
                 if (this.repository.model.state.isValid) {
                     let userFound = this.repository.get(foundUser.Id); // get data binded record
