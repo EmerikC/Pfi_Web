@@ -15,22 +15,20 @@ export default class AccountsController extends Controller {
         this.postLikesRepository = new Repository(new PostLikeModel());
     }
     // POST: /token body payload[{"Email": "...", "Password": "..."}]
-    login(loginInfo) {
+    login(loginInfo) { 
         if (loginInfo) {
             if (this.repository != null) {
                 let user = this.repository.findByField("Email", loginInfo.Email);
                 if (user != null) {
-                    // Check if user is blocked
-                    if (user.Authorizations.readAccess === -1) {
-                        this.HttpContext.response.unAuthorized("Account blocked by administrator.");
-                        return;
-                    }
-                    if (user.Password == loginInfo.Password) {
-                        user = this.repository.get(user.Id);
-                        let newToken = TokenManager.create(user);
-                        this.HttpContext.response.created(newToken);
-                    } else 
-                        this.HttpContext.response.wrongPassword("Wrong password.");
+                    if (user.Authorizations.readAccess > 0) {
+                        if (user.Password == loginInfo.Password) {
+                            user = this.repository.get(user.Id);
+                            let newToken = TokenManager.create(user);
+                            this.HttpContext.response.created(newToken);
+                        } else
+                            this.HttpContext.response.wrongPassword("Wrong password.");
+                    } else
+                        this.HttpContext.response.notAloud("This user is blocked.");
                 } else
                     this.HttpContext.response.userNotFound("This user email is not found.");
             } else
@@ -149,12 +147,12 @@ export default class AccountsController extends Controller {
             this.HttpContext.response.unAuthorized("Unauthorized access");
 
     }
-    block(user) {
+    toggleblock(user) {
         if (AccessControl.writeGranted(this.HttpContext.authorizations, AccessControl.admin())) {
             if (this.repository != null) {
                 let foundUser = this.repository.findByField("Id", user.Id);
-                foundUser.Authorizations.readAccess = foundUser.Authorizations.readAccess == 1 ? -1 : 1;
-                foundUser.Authorizations.writeAccess = foundUser.Authorizations.writeAccess == 1 ? -1 : 1;
+                foundUser.Authorizations.readAccess = -foundUser.Authorizations.readAccess;
+                foundUser.Authorizations.writeAccess = -foundUser.Authorizations.writeAccess;
                 this.repository.update(user.Id, foundUser, false);
                 if (this.repository.model.state.isValid) {
                     let userFound = this.repository.get(foundUser.Id); // get data binded record
