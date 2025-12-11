@@ -3,6 +3,7 @@
 //////////////////////////////
 
 const periodicRefreshPeriod = 10;
+const accountTimeoutPeriod = 300;
 const waitingGifTrigger = 2000;
 const minKeywordLenth = 3;
 const keywordsOnchangeDelay = 500;
@@ -17,6 +18,8 @@ let waiting = null;
 let showKeywords = false;
 let keywordsOnchangeTimger = null;
 let currentUser = null;
+let usersManagementRefreshInterval = null;
+let currentUsersETag = "";
 
 
 Init_UI();
@@ -25,7 +28,7 @@ async function Init_UI() {
     updateUIForUser();
     
     // Initialize session timeout (5 minutes = 300 seconds)
-    initTimeout(300, handleSessionTimeout);
+    initTimeout(accountTimeoutPeriod, handleSessionTimeout);
     
     // Start timeout if user is logged in
     if (currentUser) {
@@ -163,6 +166,7 @@ function hidePosts() {
     $("#createPost").hide();
     $('#menu').hide();
     periodic_Refresh_paused = true;
+    stopUsersManagementRefresh();
 }
 function showForm() {
     hidePosts();
@@ -200,18 +204,177 @@ function showAbout() {
     // Pause timeout when viewing about page
     noTimeout();
 }
+
 function showUserManagement() {
     hidePosts();
     $('#commit').hide();
     $('#abort').show();
     $("#viewTitle").text("Gestion des usagers");
     $('#content').append($(`
-        <div class="content">
-            <h1>Panneau de gestion des usagers</h1>
-        </div>
+        <div id="usersManagementPanel" class="content"></div>
     `));
     // Pause timeout when viewing user management
     noTimeout();
+    
+    // Start auto-refresh
+    startUsersManagementRefresh();
+}
+
+function startUsersManagementRefresh() {
+    // Clear any existing interval
+    if (usersManagementRefreshInterval) {
+        clearInterval(usersManagementRefreshInterval);
+    }
+    
+    // Initial render
+    renderUsersManagementPanel();
+    
+    // Refresh every 2 seconds
+    usersManagementRefreshInterval = setInterval(async () => {
+        renderUsersManagementPanel();
+    }, 2000);
+}
+
+function stopUsersManagementRefresh() {
+    if (usersManagementRefreshInterval) {
+        clearInterval(usersManagementRefreshInterval);
+        usersManagementRefreshInterval = null;
+    }
+}
+
+async function renderUsersManagementPanel() {
+    let users = await Accounts_API.GetAll();
+    
+    if (!Accounts_API.error && users) {
+        let panel = $('#usersManagementPanel');
+        panel.empty();
+        panel.append($(`<h1>Gestion des usagers</h1>`));
+        
+        users.forEach(user => {
+            // Skip rendering the current logged-in admin (to prevent self-management)
+            if (user.Id === currentUser.Id) return;
+            
+            let readAccess = user.Authorizations.readAccess;
+            let writeAccess = user.Authorizations.writeAccess;
+            let isBlocked = readAccess === -1;
+            let isVerified = user.VerifyCode === "verified";
+            
+            // Determine status icon
+            let statusIcon = "fa-circle";
+            let statusColor = "#ccc";
+            let statusTitle = "Hors ligne";
+            
+            if (isBlocked) {
+                statusIcon = "fa-ban";
+                statusColor = "red";
+                statusTitle = "Bloqué";
+            }
+            
+            // Determine user type icon and text
+            let userTypeIcon = "fa-user";
+            let userTypeText = "Utilisateur";
+            let userTypeColor = "#666";
+            
+            if (writeAccess === 3) {
+                userTypeIcon = "fa-user-shield";
+                userTypeText = "Administrateur";
+                userTypeColor = "#d9534f";
+            } else if (writeAccess === 2) {
+                userTypeIcon = "fa-user-cog";
+                userTypeText = "Super utilisateur";
+                userTypeColor = "#5bc0de";
+            }
+            
+            // Verification icon
+            let verifyIcon = isVerified ? "fa-check-circle" : "fa-times-circle";
+            let verifyColor = isVerified ? "green" : "red";
+            let verifyTitle = isVerified ? "Compte vérifié" : "Compte non vérifié";
+            let verifyClass = isVerified ? "" : "forceVerifyCmd";
+            
+            // Promote title
+            let promoteTitle = "";
+            if (writeAccess === 3) {
+                promoteTitle = `Retirer les droits Administrateur de ${user.Name}`;
+            } else if (writeAccess === 2) {
+                promoteTitle = `Donner les droits Administrateur à ${user.Name}`;
+            } else {
+                promoteTitle = `Promouvoir ${user.Name} en Super utilisateur`;
+            }
+            
+            // Block title and clickability
+            let blockTitle = isBlocked ? `Débloquer le compte de ${user.Name}` : `Bloquer le compte de ${user.Name}`;
+            let canBlock = (readAccess === 1 || readAccess === -1);
+            let blockClass = canBlock ? "blockCmd icon" : "";
+            let blockCursor = canBlock ? "pointer" : "default";
+            
+            panel.append($(`
+                <div class="userPanel" style="display: flex; justify-content: space-between; align-items: center; margin: 8px; font-size: 14px; gap: 10px;">
+                    <div style="display: flex; align-items: center; gap: 8px; cursor: default; min-width: 0; flex: 1; max-width: 300px;">
+                        <div style="width: 50px; height: 50px; flex-shrink: 0; border-radius: 50%; background-image: url('${user.Avatar}'); background-size: cover; background-position: center;"></div>
+                        <span title="${user.Email}" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${user.Name}</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
+                        <div class="${blockClass}" style="text-align: center; cursor: ${blockCursor}; width: 40px;" userId="${user.Id}" title="${blockTitle}">
+                            <i class="fa ${statusIcon}" style="color: ${statusColor}; font-size: 20px;"></i>
+                        </div>
+                        <div class="promoteCmd icon" userId="${user.Id}" title="${promoteTitle}" style="display: flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; min-width: 130px;">
+                            <i class="fa ${userTypeIcon}" style="color: ${userTypeColor}; font-size: 20px;"></i>
+                            <span style="font-size: 11px; color: ${userTypeColor};">${userTypeText}</span>
+                        </div>
+                        <div class="${verifyClass}" userId="${user.Id}" title="${verifyTitle}" style="text-align: center; cursor: ${isVerified ? 'default' : 'pointer'}; width: 40px;">
+                            <i class="fa ${verifyIcon}" style="color: ${verifyColor}; font-size: 20px;"></i>
+                        </div>
+                        <div class="deleteCmd icon" title="Effacer l'usager ${user.Name}" userId="${user.Id}" style="text-align: center; cursor: pointer; width: 40px;">
+                            <i class="fa fa-trash" style="color: #d9534f; font-size: 20px;"></i>
+                        </div>
+                    </div>
+                </div>
+            `));
+        });
+        
+        // Attach event handlers (always use .off() first)
+        $('.deleteCmd').off();
+        $('.deleteCmd').on('click', async function() {
+            let userId = $(this).attr('userId');
+            let userName = $(this).attr('title').replace('Effacer l\'usager ', '');
+            if (confirm(`Voulez-vous vraiment effacer l'usager ${userName}?`)) {
+                let success = await Accounts_API.Delete(userId);
+                if (success) {
+                    renderUsersManagementPanel();
+                } else {
+                    showError("Échec de la suppression de l'usager");
+                }
+            }
+        });
+        
+        $('.promoteCmd').off();
+        $('.promoteCmd').on('click', async function() {
+            let userId = $(this).attr('userId');
+            let title = $(this).attr('title');
+            if (confirm(`${title}?`)) {
+                let user = await Accounts_API.Promote(userId);
+                if (user) {
+                    renderUsersManagementPanel();
+                } else {
+                    showError("Échec de la promotion de l'usager");
+                }
+            }
+        });
+        
+        $('.blockCmd').off();
+        $('.blockCmd').on('click', async function() {
+            let userId = $(this).attr('userId');
+            let title = $(this).attr('title');
+            if (confirm(`${title}?`)) {
+                let user = await Accounts_API.Block(userId);
+                if (user) {
+                    renderUsersManagementPanel();
+                } else {
+                    showError("Échec du blocage/déblocage de l'usager");
+                }
+            }
+        });
+    }
 }
 function showLoginForm(message = "", errorField = "") {
     showForm();

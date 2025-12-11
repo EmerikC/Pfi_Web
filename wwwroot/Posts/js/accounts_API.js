@@ -4,6 +4,7 @@ class Accounts_API {
     }
     static TOKEN_URL() { return this.serverHost() + "/token" };
     static ACCOUNTS_API_URL() { return this.serverHost() + "/accounts" };
+    static ACCOUNTS_CRUD_URL() { return this.serverHost() + "/api/accounts" };
     
     static getBearerToken() {
         return sessionStorage.getItem('token');
@@ -98,6 +99,49 @@ class Accounts_API {
                 headers: { 'Authorization': 'Bearer ' + this.getBearerToken() },
                 success: () => { resolve(true); },
                 error: (xhr) => { this.setHttpErrorState(xhr); resolve(false); }
+            });
+        });
+    }
+
+    // Admin operations
+    static async GetAll() {
+        this.initHttpState();
+        return new Promise(resolve => {
+            $.ajax({
+                url: this.ACCOUNTS_CRUD_URL(),
+                headers: { 'Authorization': 'Bearer ' + this.getBearerToken() },
+                success: (users) => { resolve(users); },
+                error: (xhr) => { this.setHttpErrorState(xhr); resolve(null); }
+            });
+        });
+    }
+
+    static async Promote(userId) {
+        this.initHttpState();
+        return new Promise(resolve => {
+            $.ajax({
+                url: this.ACCOUNTS_API_URL() + "/promote",
+                type: 'POST',
+                contentType: 'application/json',
+                headers: { 'Authorization': 'Bearer ' + this.getBearerToken() },
+                data: JSON.stringify({ Id: userId }),
+                success: (user) => { resolve(user); },
+                error: (xhr) => { this.setHttpErrorState(xhr); resolve(null); }
+            });
+        });
+    }
+
+    static async Block(userId) {
+        this.initHttpState();
+        return new Promise(resolve => {
+            $.ajax({
+                url: this.ACCOUNTS_API_URL() + "/block",
+                type: 'POST',
+                contentType: 'application/json',
+                headers: { 'Authorization': 'Bearer ' + this.getBearerToken() },
+                data: JSON.stringify({ Id: userId }),
+                success: (user) => { resolve(user); },
+                error: (xhr) => { this.setHttpErrorState(xhr); resolve(null); }
             });
         });
     }

@@ -1,6 +1,5 @@
 class Posts_API {
     static serverHost() {
-        // return "https://linuxapiserver.azurewebsites.net";
         return "http://localhost:5000";
     }
     static checkConflictURL() {
