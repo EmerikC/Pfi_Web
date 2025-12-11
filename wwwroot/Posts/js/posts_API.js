@@ -1,6 +1,7 @@
 class Posts_API {
     static serverHost() {
-        return "http://localhost:5000";
+        // return "http://localhost:5000";
+        return "pfi-web-addza3ejhsdrg7aq.canadacentral-01.azurewebsites.net";
     }
     static checkConflictURL() { return this.serverHost() + "/accounts/conflict" };
     static POSTS_API_URL() { return this.serverHost() + "/api/posts" };
