@@ -17,6 +17,12 @@ export default class PostLikeController extends Controller {
         this.HttpContext.response.notImplemented("This method is not allowed on likes");
     }
     post(data) {
+        this.HttpContext.response.notImplemented("This method is not allowed on likes");
+    }
+    remove(id) {
+        this.HttpContext.response.notImplemented("This method is not allowed on likes")
+    }
+    togglelike(data) {
         // Must be a superUser or user to like a post
         if (this.HttpContext.authorizations?.writeAccess === AccessControl.superUser().writeAccess
             || this.HttpContext.authorizations?.writeAccess === AccessControl.user().writeAccess) {
@@ -39,35 +45,10 @@ export default class PostLikeController extends Controller {
                         this.HttpContext.response.badRequest(this.repository.model.state.errors);
                 }
             } else {
-                this.HttpContext.response.conflict("You have already liked this post");
+                this.repository.remove(existingLike.id);
+                this.HttpContext.response.deleted();
             }
         } else
             this.HttpContext.response.unAuthorized("Unauthorized access");
-    }
-    remove(id) {
-        const userAuth = this.HttpContext.authorizations;
-        const userId = this.HttpContext.user ? this.HttpContext.user.Id : null;
-        // Must be a user or a superUser and be the owner of the like to remove it
-        const authorized = userAuth?.writeAccess === AccessControl.user().writeAccess || userAuth?.writeAccess === AccessControl.superUser().writeAccess;
-
-        if (authorized) {
-            const like = this.repository.get(id);
-            if (like) {
-                const isOwner = like.UserId === userId;
-                if (isOwner) {
-                    if (this.repository.remove(id)) {
-                        this.HttpContext.response.deleted();
-                    } else {
-                        this.HttpContext.response.notFound("Resource not found.");
-                    }
-                } else {
-                    this.HttpContext.response.unAuthorized("Unauthorized access");
-                }
-            } else {
-                this.HttpContext.response.notFound("Resource not found.");
-            }
-        } else {
-            this.HttpContext.response.unAuthorized("Unauthorized access");
-        }
     }
 }

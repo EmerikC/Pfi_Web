@@ -48,7 +48,7 @@ export const Registered_EndPoint = function (HttpContext) {
                 }
                 resolve(true);
             } catch (error) {
-                console.log(BgRed + FgWhite, "Registered_EndPoint Error message: \n", error.message);
+                    console.log(BgRed + FgWhite, "Registered_EndPoint Error message: \n", error.message);
                 console.log(FgRed, "Stack: \n", error.stack);
                 HttpContext.response.notFound();
                 resolve(true);

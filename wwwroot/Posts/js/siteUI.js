@@ -243,9 +243,9 @@ function stopUsersManagementRefresh() {
 }
 
 async function renderUsersManagementPanel() {
-    let users = await Accounts_API.GetAll();
+    let users = await Posts_API.GetAll();
     
-    if (!Accounts_API.error && users) {
+    if (!Posts_API.error && users) {
         let panel = $('#usersManagementPanel');
         panel.empty();
         panel.append($(`<h1>Gestion des usagers</h1>`));
@@ -256,7 +256,7 @@ async function renderUsersManagementPanel() {
             
             let readAccess = user.Authorizations.readAccess;
             let writeAccess = user.Authorizations.writeAccess;
-            let isBlocked = readAccess === -1;
+            let isBlocked = readAccess < 0;
             let isVerified = user.VerifyCode === "verified";
             
             // Determine status icon
@@ -275,11 +275,11 @@ async function renderUsersManagementPanel() {
             let userTypeText = "Utilisateur";
             let userTypeColor = "#666";
             
-            if (writeAccess === 3) {
+            if (writeAccess === 3 || writeAccess === -3) {
                 userTypeIcon = "fa-user-shield";
                 userTypeText = "Administrateur";
                 userTypeColor = "#d9534f";
-            } else if (writeAccess === 2) {
+            } else if (writeAccess === 2 || writeAccess === -2) {
                 userTypeIcon = "fa-user-cog";
                 userTypeText = "Super utilisateur";
                 userTypeColor = "#5bc0de";
@@ -293,20 +293,17 @@ async function renderUsersManagementPanel() {
             
             // Promote title
             let promoteTitle = "";
-            if (writeAccess === 3) {
+            if (writeAccess === 3 || writeAccess === -3) {
                 promoteTitle = `Retirer les droits Administrateur de ${user.Name}`;
-            } else if (writeAccess === 2) {
+            } else if (writeAccess === 2 || writeAccess === -2) {
                 promoteTitle = `Donner les droits Administrateur à ${user.Name}`;
             } else {
                 promoteTitle = `Promouvoir ${user.Name} en Super utilisateur`;
             }
             
-            // Block title and clickability
+            // Block title
             let blockTitle = isBlocked ? `Débloquer le compte de ${user.Name}` : `Bloquer le compte de ${user.Name}`;
-            let canBlock = (readAccess === 1 || readAccess === -1);
-            let blockClass = canBlock ? "blockCmd icon" : "";
-            let blockCursor = canBlock ? "pointer" : "default";
-            
+
             panel.append($(`
                 <div class="userPanel" style="display: flex; justify-content: space-between; align-items: center; margin: 8px; font-size: 14px; gap: 10px;">
                     <div style="display: flex; align-items: center; gap: 8px; cursor: default; min-width: 0; flex: 1; max-width: 300px;">
@@ -314,7 +311,7 @@ async function renderUsersManagementPanel() {
                         <span title="${user.Email}" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${user.Name}</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
-                        <div class="${blockClass}" style="text-align: center; cursor: ${blockCursor}; width: 40px;" userId="${user.Id}" title="${blockTitle}">
+                        <div class="blockCmd ico" style="text-align: center; cursor: pointer; width: 40px;" userId="${user.Id}" title="${blockTitle}">
                             <i class="fa ${statusIcon}" style="color: ${statusColor}; font-size: 20px;"></i>
                         </div>
                         <div class="promoteCmd icon" userId="${user.Id}" title="${promoteTitle}" style="display: flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; min-width: 130px;">
@@ -338,7 +335,7 @@ async function renderUsersManagementPanel() {
             let userId = $(this).attr('userId');
             let userName = $(this).attr('title').replace('Effacer l\'usager ', '');
             if (confirm(`Voulez-vous vraiment effacer l'usager ${userName}?`)) {
-                let success = await Accounts_API.Delete(userId);
+                let success = await Posts_API.DeleteUser(userId);
                 if (success) {
                     renderUsersManagementPanel();
                 } else {
@@ -352,7 +349,7 @@ async function renderUsersManagementPanel() {
             let userId = $(this).attr('userId');
             let title = $(this).attr('title');
             if (confirm(`${title}?`)) {
-                let user = await Accounts_API.Promote(userId);
+                let user = await Posts_API.Promote(userId);
                 if (user) {
                     renderUsersManagementPanel();
                 } else {
@@ -366,7 +363,7 @@ async function renderUsersManagementPanel() {
             let userId = $(this).attr('userId');
             let title = $(this).attr('title');
             if (confirm(`${title}?`)) {
-                let user = await Accounts_API.Block(userId);
+                let user = await Posts_API.Block(userId);
                 if (user) {
                     renderUsersManagementPanel();
                 } else {
@@ -508,7 +505,6 @@ function renderPost(post) {
                     ${showLikes ? `
                         <span class="${canInteractWithLike ? 'likeCmd' : ''} cmdIconSmall fa${isLiked ? ' fa-thumbs-up' : 'r fa-thumbs-up'}" 
                               postId="${post.Id}" 
-                              likeId="${userLike ? userLike.Id : ''}"
                               title="${likeNames || 'Aucun like'}"
                               style="cursor: ${canInteractWithLike ? 'pointer' : 'default'};"></span>
                         <span class="likeCount" 
@@ -658,26 +654,14 @@ function attach_Posts_UI_Events_Callback() {
     $(".likeCmd").off();
     $(".likeCmd").on("click", async function () {
         const postId = $(this).attr("postId");
-        const likeId = $(this).attr("likeId");
         
-        if (likeId) {
-            // Unlike - delete existing like
-            let success = await PostLikes_API.Delete(likeId);
-            if (success) {
-                // Refresh posts to update UI
-                await showPosts();
-            } else {
-                showError(PostLikes_API.currentHttpError || "Erreur lors du retrait du like");
-            }
+        // Like - toggle
+        let like = await Posts_API.ToggleLike(postId);
+        if (like) {
+            // Refresh posts to update UI
+            await showPosts();
         } else {
-            // Like - create new like
-            let like = await PostLikes_API.Create(postId);
-            if (like) {
-                // Refresh posts to update UI
-                await showPosts();
-            } else {
-                showError(PostLikes_API.currentHttpError || "Erreur lors de l'ajout du like");
-            }
+            showError(Posts_API.currentHttpError || "Erreur lors de la modification du like");
         }
     });
     
@@ -795,7 +779,7 @@ async function renderDeletePostForm(id) {
             // attach form buttons click event callback
             $('#commit').off();
             $('#commit').on("click", async function () {
-                await Posts_API.Delete(post.Id);
+                await Posts_API.DeletePost(post.Id);
                 if (!Posts_API.error) {
                     await showPosts();
                 }
@@ -987,8 +971,8 @@ function renderLoginForm(message = "", errorField = "", emailValue = "") {
         let email = $('#Email').val();
         let password = $('#Password').val();
 
-        let token = await Accounts_API.Login(email, password);
-        if (!Accounts_API.error && token) {
+        let token = await Posts_API.Login(email, password);
+        if (!Posts_API.error && token) {
             console.log(token);
             // Check if user needs verification
             if (token.User.VerifyCode !== "verified") {
@@ -1007,15 +991,15 @@ function renderLoginForm(message = "", errorField = "", emailValue = "") {
             }
         } else {
             // Show specific error messages based on status code
-            if (Accounts_API.currentStatus === 481) {
+            if (Posts_API.currentStatus === 481) {
                 // Email not found - show error in form
                 renderLoginForm("", "email", email);
-            } else if (Accounts_API.currentStatus === 482) {
+            } else if (Posts_API.currentStatus === 482) {
                 // Wrong password - show error in form
                 renderLoginForm("", "password", email);
-            } else if (Accounts_API.currentStatus === 401) {
+            } else if (Posts_API.currentStatus === 401) {
                 showError("Compte bloqué par un administrateur");
-            } else if (Accounts_API.currentStatus === 0 || Accounts_API.currentStatus === 503) {
+            } else if (Posts_API.currentStatus === 0 || Posts_API.currentStatus === 503) {
                 showError("Le serveur ne répond pas");
             } else {
                 showError("Échec de la connexion");
@@ -1136,11 +1120,11 @@ function renderRegisterForm() {
         event.preventDefault();
         let data = getFormData($(this));
 
-        let user = await Accounts_API.Register(data);
-        if (!Accounts_API.error && user) {
+        let user = await Posts_API.Register(data);
+        if (!Posts_API.error && user) {
             showLoginForm("Votre compte a été créé. Veuillez prendre vos courriels pour récupérer le code de vérification qui vous sera demandé lors de votre prochaine connexion.");
         } else {
-            showError(Accounts_API.currentHttpError || "Échec de l'inscription");
+            showError(Posts_API.currentHttpError || "Échec de l'inscription");
         }
     });
 }
@@ -1188,14 +1172,14 @@ function renderVerificationForm(user) {
         event.preventDefault();
         let code = $('#VerificationCode').val();
 
-        let verifiedUser = await Accounts_API.Verify(user.Id, code);
-        if (!Accounts_API.error && verifiedUser) {
+        let verifiedUser = await Posts_API.Verify(user.Id, code);
+        if (!Posts_API.error && verifiedUser) {
             // Verification successful, need to login again to get new token
             noTimeout(); // Stop timeout until next login
             popupMessage("Votre compte a été vérifié avec succès! Veuillez vous reconnecter.");
             showLoginForm();
         } else {
-            showError(Accounts_API.currentHttpError || "Code de vérification invalide");
+            showError(Posts_API.currentHttpError || "Code de vérification invalide");
         }
     });
 }
@@ -1293,7 +1277,7 @@ function renderEditProfileForm() {
     $('#editProfileForm').append(`<input type="hidden" id="Id" name="Id" value="${currentUser.Id}">`);
     
     // Add email conflict validation
-    addConflictValidation(Accounts_API.ACCOUNTS_API_URL() + '/conflict', 'Email', 'editProfileSubmit');
+    addConflictValidation(Posts_API.Posts_API_URL() + '/conflict', 'Email', 'editProfileSubmit');
 
     $('#deleteAccountBtn').off();
     $('#deleteAccountBtn').on("click", function () {
@@ -1311,8 +1295,8 @@ function renderEditProfileForm() {
         let data = getFormData($(this));
         let originalEmail = currentUser.Email;
         
-        let updatedUser = await Accounts_API.Modify(data);
-        if (!Accounts_API.error && updatedUser) {
+        let updatedUser = await Posts_API.Modify(data);
+        if (!Posts_API.error && updatedUser) {
             // If email changed, user needs to verify and login again
             if (data.Email !== originalEmail) {
                 await logout();
@@ -1326,7 +1310,7 @@ function renderEditProfileForm() {
                 showPosts();
             }
         } else {
-            showError(Accounts_API.currentHttpError || "Échec de l'édition du profil");
+            showError(Posts_API.currentHttpError || "Échec de l'édition du profil");
         }
     });
 }
@@ -1353,8 +1337,8 @@ function renderDeleteAccountConfirmation() {
 
     $('#confirmDeleteAccount').off();
     $('#confirmDeleteAccount').on("click", async function () {
-        let success = await Accounts_API.Delete(currentUser.Id);
-        if (!Accounts_API.error && success) {
+        let success = await Posts_API.DeleteUser(currentUser.Id);
+        if (!Posts_API.error && success) {
             currentUser = null;
             sessionStorage.removeItem('user');
             sessionStorage.removeItem('token');
@@ -1362,7 +1346,7 @@ function renderDeleteAccountConfirmation() {
             popupMessage("Votre compte a été supprimé.");
             showPosts();
         } else {
-            showError(Accounts_API.currentHttpError || "Échec de la suppression du compte");
+            showError(Posts_API.currentHttpError || "Échec de la suppression du compte");
         }
     });
 
@@ -1375,7 +1359,7 @@ function renderDeleteAccountConfirmation() {
 async function handleSessionTimeout() {
     // Called when session expires
     if (currentUser) {
-        await Accounts_API.Logout(currentUser.Id);
+        await Posts_API.Logout(currentUser.Id);
         currentUser = null;
         sessionStorage.removeItem('user');
         sessionStorage.removeItem('token');
@@ -1387,7 +1371,7 @@ async function handleSessionTimeout() {
 
 async function logout() {
     if (currentUser) {
-        await Accounts_API.Logout(currentUser.Id);
+        await Posts_API.Logout(currentUser.Id);
         currentUser = null;
         sessionStorage.removeItem('user');
         sessionStorage.removeItem('token');
