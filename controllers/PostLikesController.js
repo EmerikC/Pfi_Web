@@ -45,7 +45,7 @@ export default class PostLikeController extends Controller {
                         this.HttpContext.response.badRequest(this.repository.model.state.errors);
                 }
             } else {
-                this.repository.remove(existingLike.id);
+                this.repository.remove(existingLike.Id);
                 this.HttpContext.response.deleted();
             }
         } else

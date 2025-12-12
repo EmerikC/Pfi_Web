@@ -262,13 +262,11 @@ async function renderUsersManagementPanel() {
             // Determine status icon
             let statusIcon = "fa-circle";
             let statusColor = "#ccc";
-            let statusTitle = "Hors ligne";
             
             if (isBlocked) {
                 statusIcon = "fa-ban";
                 statusColor = "red";
-                statusTitle = "Bloqué";
-            }
+ç            }
             
             // Determine user type icon and text
             let userTypeIcon = "fa-user";
@@ -371,6 +369,14 @@ async function renderUsersManagementPanel() {
                 }
             }
         });
+
+        $("#abort").on("click", function() {
+            stopUsersManagementRefresh();
+            $("#abort").off();
+            $('#abort').on("click", async function () {
+                showPosts();
+            });
+        })
     }
 }
 function showLoginForm(message = "", errorField = "") {
@@ -686,7 +692,7 @@ function attach_Posts_UI_Events_Callback() {
 function addWaitingGif() {
     clearTimeout(waiting);
     waiting = setTimeout(() => {
-        postsPanel.itemsPanel.append($("<div id='waitingGif' class='waitingGifcontainer'><img class='waitingGif' src='Loading_icon.gif' /></div>'"));
+        postsPanel.itemsPanel.append($("<div id='waitingGif' class='waitingGifcontainer'><img class='waitingGif' src='/posts/Loading_icon.gif' /></div>'"));
     }, waitingGifTrigger)
 }
 function removeWaitingGif() {
@@ -852,7 +858,7 @@ function renderPostForm(post = null) {
                      newImage='${create}' 
                      controlId='Image' 
                      imageSrc='${post.Image}' 
-                     waitingImage="Loading_icon.gif">
+                     waitingImage="/posts/Loading_icon.gif">
                 </div>
             </div>
             <div id="keepDateControl">
@@ -959,11 +965,16 @@ function renderLoginForm(message = "", errorField = "", emailValue = "") {
                     ${errorField === 'password' ? '<div class="invalid-feedback" style="display: block;">Mot de passe incorrect</div>' : ''}
                 </div>
                 <hr>
-                <input type="submit" value="Connexion" class="btn btn-primary form-control" style="margin-bottom: 10px;">
+                <input id="login" type="submit" value="Connexion" class="btn btn-primary form-control" style="margin-bottom: 10px;">
                 <button type="button" id="showRegisterFromLogin" class="btn btn-secondary form-control">Créer un compte</button>
             </fieldset>
         </form>
     `);
+
+    $("#commit").off();
+    $("#commit").click(function () {
+        return $('#login').trigger("click");
+    });
 
     $('#loginForm').off();
     $('#loginForm').on("submit", async function (event) {
@@ -1090,7 +1101,7 @@ function renderRegisterForm() {
                          newImage='true' 
                          controlId='Avatar' 
                          imageSrc='https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&s=200' 
-                         waitingImage="Loading_icon.gif">
+                         waitingImage="/posts/Loading_icon.gif">
                     </div>
                 </fieldset>
                 
@@ -1109,6 +1120,11 @@ function renderRegisterForm() {
 
     // Add email conflict validation
     addConflictValidation(Posts_API.checkConflictURL(), 'Email', 'registerSubmit');
+
+    $("#commit").off();
+    $("#commit").click(function () {
+        return $('#registerSubmit').trigger("click");
+    });
 
     $('#cancelRegister').off();
     $('#cancelRegister').on("click", function () {
@@ -1154,13 +1170,18 @@ function renderVerificationForm(user) {
                     />
                 </div>
                 <hr>
-                <input type="submit" value="Vérifier" class="btn btn-primary form-control" style="margin-bottom: 10px;">
+                <input id="verifyAccount" type="submit" value="Vérifier" class="btn btn-primary form-control" style="margin-bottom: 10px;">
                 <button type="button" id="cancelVerification" class="btn btn-secondary form-control">Annuler</button>
             </fieldset>
         </form>
     `);
 
     initFormValidation();
+
+    $("#commit").off();
+    $("#commit").click(function () {
+        return $('#verifyAccount').trigger("click");
+    });
 
     $('#cancelVerification').off();
     $('#cancelVerification').on("click", function () {
@@ -1176,8 +1197,7 @@ function renderVerificationForm(user) {
         if (!Posts_API.error && verifiedUser) {
             // Verification successful, need to login again to get new token
             noTimeout(); // Stop timeout until next login
-            popupMessage("Votre compte a été vérifié avec succès! Veuillez vous reconnecter.");
-            showLoginForm();
+            showLoginForm("Votre compte a été vérifié avec succès! Veuillez vous reconnecter.");
         } else {
             showError(Posts_API.currentHttpError || "Code de vérification invalide");
         }
@@ -1258,7 +1278,7 @@ function renderEditProfileForm() {
                          newImage='false' 
                          controlId='Avatar' 
                          imageSrc='${currentUser.Avatar}' 
-                         waitingImage="Loading_icon.gif">
+                         waitingImage="/posts/Loading_icon.gif">
                     </div>
                 </fieldset>
                 
@@ -1277,7 +1297,12 @@ function renderEditProfileForm() {
     $('#editProfileForm').append(`<input type="hidden" id="Id" name="Id" value="${currentUser.Id}">`);
     
     // Add email conflict validation
-    addConflictValidation(Posts_API.Posts_API_URL() + '/conflict', 'Email', 'editProfileSubmit');
+    addConflictValidation(Posts_API.ACCOUNTS_ACTIONS_URL() + '/conflict', 'Email', 'editProfileSubmit');
+
+    $("#commit").off();
+    $("#commit").click(function () {
+        return $('#editProfileSubmit').trigger("click");
+    });
 
     $('#deleteAccountBtn').off();
     $('#deleteAccountBtn').on("click", function () {
@@ -1285,7 +1310,7 @@ function renderEditProfileForm() {
     });
 
     $('#cancelEditProfile').off();
-    $('#cancelEditProfile').on("click", function () {
+    $('#cancelEditProfile').on("click", async function () {
         showPosts();
     });
 
@@ -1306,11 +1331,11 @@ function renderEditProfileForm() {
                 currentUser = updatedUser;
                 sessionStorage.setItem('user', JSON.stringify(currentUser));
                 updateUIForUser();
-                popupMessage("Édition du profil réussie!");
-                showPosts();
+                popupMessage("Modification du profil réussie!");
+                await showPosts();
             }
         } else {
-            showError(Posts_API.currentHttpError || "Échec de l'édition du profil");
+            showError(Posts_API.currentHttpError || "Échec de la modification du profil");
         }
     });
 }
@@ -1334,6 +1359,11 @@ function renderDeleteAccountConfirmation() {
             </fieldset>
         </div>
     `);
+
+    $("#commit").off();
+    $("#commit").click(function () {
+        return $('#confirmDeleteAccount').trigger("click");
+    });
 
     $('#confirmDeleteAccount').off();
     $('#confirmDeleteAccount').on("click", async function () {
